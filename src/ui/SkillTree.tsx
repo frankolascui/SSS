@@ -1,0 +1,70 @@
+// Skill tree: tus 6 ámbitos en orden de prioridad y los subámbitos que vayas creando.
+// Aquí no hay puntuaciones: solo la estructura y cuántas notas apuntan a cada nodo.
+import { useState } from 'react';
+import type { Area, Note } from '../types';
+import { addArea, childrenOf, moveArea, removeArea, renameArea } from '../lib/areas';
+
+interface Props {
+  areas: Area[];
+  notes: Note[];
+  onChange: (areas: Area[]) => void;
+  onOpenArea: (id: string) => void;
+}
+
+export function SkillTree({ areas, notes, onChange, onOpenArea }: Props) {
+  const count = (id: string) => notes.filter((n) => n.areaIds.includes(id)).length;
+  return (
+    <section className="page">
+      <header className="page-head">
+        <h1>Skill tree</h1>
+        <p className="muted">Ámbitos de mayor a menor prioridad. Añade subámbitos, renómbralos u ordénalos con las flechas.</p>
+      </header>
+      <ol className="tree">
+        {childrenOf(areas, null).map((a, i) => (
+          <Node key={a.id} area={a} areas={areas} depth={0} rank={i + 1} count={count} onChange={onChange} onOpenArea={onOpenArea} />
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+interface NodeProps { area: Area; areas: Area[]; depth: number; rank: number; count: (id: string) => number; onChange: (a: Area[]) => void; onOpenArea: (id: string) => void }
+
+function Node({ area, areas, depth, rank, count, onChange, onOpenArea }: NodeProps) {
+  const [adding, setAdding] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(area.name);
+  const kids = childrenOf(areas, area.id);
+  const n = count(area.id);
+  return (
+    <li className={`node depth-${Math.min(depth, 2)}`}>
+      <div className="node-row">
+        <span className="rank">{depth === 0 ? String(rank).padStart(2, '0') : '·'}</span>
+        {editing ? (
+          <input autoFocus className="node-edit" value={name} onChange={(e) => setName(e.target.value)}
+            onBlur={() => { onChange(renameArea(areas, area.id, name)); setEditing(false); }}
+            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setName(area.name); setEditing(false); } }} />
+        ) : (
+          <button type="button" className="node-name" onClick={() => onOpenArea(area.id)} title="Ver sus notas">{area.name}</button>
+        )}
+        <span className="muted small">{n === 1 ? '1 nota' : `${n} notas`}</span>
+        <span className="spacer" />
+        <button type="button" className="icon" title="Subir prioridad" onClick={() => onChange(moveArea(areas, area.id, -1))}>↑</button>
+        <button type="button" className="icon" title="Bajar prioridad" onClick={() => onChange(moveArea(areas, area.id, 1))}>↓</button>
+        <button type="button" className="icon" title="Renombrar" onClick={() => { setName(area.name); setEditing(true); }}>✎</button>
+        <button type="button" className="icon danger" title="Borrar" onClick={() => {
+          const extra = kids.length ? ` y sus ${kids.length} subámbitos` : '';
+          if (window.confirm(`¿Borrar «${area.name}»${extra}? Las notas no se borran.`)) onChange(removeArea(areas, area.id));
+        }}>×</button>
+      </div>
+      {kids.length > 0 && (
+        <ol className="tree">
+          {kids.map((k, i) => <Node key={k.id} area={k} areas={areas} depth={depth + 1} rank={i + 1} count={count} onChange={onChange} onOpenArea={onOpenArea} />)}
+        </ol>
+      )}
+      <form className="node-add" onSubmit={(e) => { e.preventDefault(); onChange(addArea(areas, area.id, adding)); setAdding(''); }}>
+        <input value={adding} placeholder={`+ Subámbito de ${area.name}`} onChange={(e) => setAdding(e.target.value)} />
+      </form>
+    </li>
+  );
+}

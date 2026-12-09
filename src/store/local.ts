@@ -1,0 +1,59 @@
+// Modo local: todo en IndexedDB de este navegador (aguanta un vault entero; localStorage se queda en ~5 MB).
+import type { Area, Data, Note } from '../types';
+import { DEFAULT_AREAS } from '../lib/areas';
+import type { Store } from './types';
+
+const DB = 'sss', OS = 'kv';
+
+function open(): Promise<IDBDatabase> {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(OS);
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+
+async function get<T>(key: string): Promise<T | undefined> {
+  const db = await open();
+  return new Promise((res, rej) => {
+    const r = db.transaction(OS).objectStore(OS).get(key);
+    r.onsuccess = () => res(r.result as T | undefined);
+    r.onerror = () => rej(r.error);
+  });
+}
+
+async function put(key: string, value: unknown): Promise<void> {
+  const db = await open();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(OS, 'readwrite');
+    tx.objectStore(OS).put(value, key);
+    tx.oncomplete = () => res();
+    tx.onerror = () => rej(tx.error);
+  });
+}
+
+export function localStore(): Store {
+  let notes: Note[] = [];
+  return {
+    kind: 'local',
+    async load(): Promise<Data> {
+      notes = (await get<Note[]>('notes')) ?? [];
+      const areas = (await get<Area[]>('areas')) ?? DEFAULT_AREAS;
+      return { notes, areas };
+    },
+    async saveNotes(changed) {
+      const byId = new Map(notes.map((n) => [n.id, n]));
+      for (const n of changed) byId.set(n.id, n);
+      notes = [...byId.values()];
+      await put('notes', notes);
+    },
+    async deleteNote(id) {
+      notes = notes.filter((n) => n.id !== id);
+      await put('notes', notes);
+    },
+    async saveAreas(areas) {
+      await put('areas', areas);
+    },
+  };
+}

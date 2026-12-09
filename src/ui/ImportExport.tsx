@@ -1,0 +1,112 @@
+// Migrar desde Obsidian y sacar tus datos cuando quieras (Markdown o copia completa en JSON).
+import { useState } from 'react';
+import { zipSync, strToU8 } from 'fflate';
+import type { Data, Note } from '../types';
+import { importVault, isNoteFile, onlyNew, type VaultFile } from '../lib/obsidian';
+import { fileName, noteToMarkdown } from '../lib/markdown';
+import { download } from './download';
+
+interface Props {
+  data: Data;
+  onImport: (notes: Note[]) => Promise<void>;
+  onRestore: (data: Data) => Promise<void>;
+}
+
+export function ImportExport({ data, onImport, onRestore }: Props) {
+  const [preview, setPreview] = useState<Note[] | null>(null);
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const pick = async (list: FileList | null) => {
+    if (!list) return;
+    const files: VaultFile[] = [];
+    for (const f of Array.from(list)) {
+      const path = (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
+      if (isNoteFile(path)) files.push({ path, text: await f.text(), lastModified: f.lastModified });
+    }
+    const all = importVault(files);
+    const notes = onlyNew(data.notes, all);
+    setPreview(notes);
+    const skipped = all.length - notes.length;
+    setMsg(!all.length ? 'No he encontrado archivos .md en esa carpeta.' : skipped ? `${skipped} ya estaban importadas y se saltan.` : '');
+  };
+
+  const doImport = async () => {
+    if (!preview) return;
+    setBusy(true);
+    try {
+      await onImport(preview);
+      setMsg(`Importadas ${preview.length} notas.`);
+      setPreview(null);
+    } catch (e) {
+      setMsg(`Error al importar: ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const exportZip = () => {
+    const files: Record<string, Uint8Array> = {};
+    for (const n of data.notes) {
+      const dir = n.kind === 'diario' ? 'Diario' : n.kind === 'idea' ? 'Ideas' : n.folder || 'Notas';
+      let path = `${dir}/${fileName(n)}`;
+      for (let i = 2; files[path]; i++) path = `${dir}/${fileName(n).replace(/\.md$/, ` ${i}.md`)}`;
+      files[path] = strToU8(noteToMarkdown(n));
+    }
+    download(`sss-notas-${new Date().toISOString().slice(0, 10)}.zip`, zipSync(files) as BlobPart, 'application/zip');
+  };
+
+  const restore = async (f: File | undefined) => {
+    if (!f) return;
+    try {
+      const parsed = JSON.parse(await f.text()) as Data;
+      if (!Array.isArray(parsed.notes) || !Array.isArray(parsed.areas)) throw new Error('no es una copia de SSS');
+      if (!window.confirm(`Se añadirán o actualizarán ${parsed.notes.length} notas y se sustituirá el skill tree. ¿Seguir?`)) return;
+      setBusy(true);
+      await onRestore(parsed);
+      setMsg('Copia restaurada.');
+    } catch (e) {
+      setMsg(`No se pudo restaurar: ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const kinds = preview ? { diario: preview.filter((n) => n.kind === 'diario').length, nota: preview.filter((n) => n.kind === 'nota').length } : null;
+
+  return (
+    <section className="page">
+      <header className="page-head">
+        <h1>Importar y exportar</h1>
+        <p className="muted">Tus notas son tuyas: entran desde Obsidian y salen en Markdown cuando quieras.</p>
+      </header>
+
+      <div className="card">
+        <h2>Importar vault de Obsidian</h2>
+        <p className="muted">Elige la carpeta del vault. Se leen los .md (sin .obsidian ni la papelera). Las notas con nombre de fecha (2026-12-09.md) entran como diario. Los [[enlaces]] se conservan como texto.</p>
+        <input type="file" multiple {...{ webkitdirectory: '', directory: '' }} onChange={(e) => pick(e.target.files)} />
+        {preview && kinds && preview.length > 0 && (
+          <div className="preview">
+            <p><strong>{preview.length}</strong> notas encontradas: {kinds.nota} notas y {kinds.diario} entradas de diario.</p>
+            <ul className="muted small">{preview.slice(0, 8).map((n) => <li key={n.id}>{n.folder ? `${n.folder}/` : ''}{n.title}</li>)}{preview.length > 8 && <li>…</li>}</ul>
+            <button type="button" className="primary" disabled={busy} onClick={doImport}>{busy ? 'Importando…' : `Importar ${preview.length} notas`}</button>
+          </div>
+        )}
+      </div>
+
+      <div className="card">
+        <h2>Exportar</h2>
+        <div className="row">
+          <button type="button" onClick={exportZip} disabled={!data.notes.length}>Todas las notas en Markdown (.zip)</button>
+          <button type="button" onClick={() => download(`sss-copia-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data, null, 2), 'application/json')}>Copia completa (.json)</button>
+        </div>
+      </div>
+
+      <div className="card">
+        <h2>Restaurar copia</h2>
+        <input type="file" accept="application/json,.json" onChange={(e) => restore(e.target.files?.[0])} />
+      </div>
+      {msg && <p className="notice">{msg}</p>}
+    </section>
+  );
+}
