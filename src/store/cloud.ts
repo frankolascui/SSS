@@ -18,11 +18,23 @@ export async function currentSession(): Promise<Session | null> {
   return data.session;
 }
 
-/** Enlace de acceso por email, como en Excelsior. */
-export async function sendMagicLink(email: string): Promise<string | null> {
-  const redirect = window.location.origin + window.location.pathname;
-  const { error } = await sb().auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, emailRedirectTo: redirect } });
-  return error ? error.message : null;
+// Acceso igual que Excelsior: email → código de un solo uso escrito en la app (sin contraseña ni enlace).
+function friendly(err: { message: string; code?: string }, step: 'send' | 'verify'): string {
+  const m = `${err.code ?? ''} ${err.message}`;
+  if (/rate|too many|seconds/i.test(m)) return 'Has pedido demasiados códigos. Espera un poco y vuelve a intentarlo.';
+  if (step === 'verify' && /expired|invalid|token|otp/i.test(m)) return 'Código incorrecto o caducado. Pide uno nuevo.';
+  if (/fetch|network|load failed/i.test(m)) return 'No se pudo conectar con el servidor. Revisa tu conexión.';
+  return `Algo falló al conectar con el servidor. (${err.message})`;
+}
+
+export async function sendCode(email: string): Promise<string | null> {
+  const { error } = await sb().auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } });
+  return error ? friendly(error, 'send') : null;
+}
+
+export async function verifyCode(email: string, code: string): Promise<string | null> {
+  const { error } = await sb().auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' });
+  return error ? friendly(error, 'verify') : null;
 }
 
 export const signOut = () => sb().auth.signOut();

@@ -8,7 +8,7 @@ Segundo cerebro personal: **diario**, **notas**, **ideas** y **skill tree**. Es 
 - **Ideas**: captura rápida con Enter.
 - **Skill tree**: los 6 ámbitos por prioridad (Salud y biología › Inteligencia en general › Propósito y emprendimiento › Relaciones sociales › Capacidad física › Hobbies y otras skills). Subámbitos que añades tú, con renombrar, ordenar y borrar. Cada nota se puede ligar a ámbitos; al pulsar un ámbito ves sus notas.
 - **Importar / exportar**: importa un vault de Obsidian (carpeta → carpetas, frontmatter y #etiquetas → etiquetas, `YYYY-MM-DD.md` → diario, `[[enlaces]]` conservados como texto; no duplica al reimportar). Exporta todo a Markdown en .zip o una copia completa en JSON.
-- **Cuenta**: entrar con el mismo email que Excelsior (enlace mágico, mismo Supabase) o usarla sin cuenta, solo en este navegador (IndexedDB).
+- **Cuenta**: entrar con el mismo email que Excelsior (email + código, mismo Supabase) o usarla sin cuenta, solo en este navegador (IndexedDB).
 - Sin IA todavía: llegará como un ajuste, sin rehacer nada.
 
 ## Puesta en marcha
@@ -21,7 +21,7 @@ npm run build   # dist/ para Netlify
 
 ### Una vez, en Supabase (proyecto de Excelsior)
 1. **SQL Editor** → pegar y ejecutar `supabase/schema.sql` (crea `sss_notes` y `sss_tree`; no toca tablas de Excelsior).
-2. **Authentication → URL Configuration → Redirect URLs**: añadir la URL de Netlify de SSS y `http://localhost:5173`. Sin esto, el enlace del email vuelve a Excelsior.
+2. El acceso es igual que en Excelsior (email + código), así que no hace falta tocar Authentication.
 
 ### Netlify
 Nuevo sitio desde este repo. `netlify.toml` ya fija `npm run build` y la carpeta `dist`.
