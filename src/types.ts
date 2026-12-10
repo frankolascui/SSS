@@ -103,6 +103,8 @@ export interface Plan {
   logs: ActionLog[];
   measures: Measure[];
   reviews: Review[];
+  /** Tu propósito, el que encabeza Hoy. */
+  purpose?: string;
   excelsior?: ExcelsiorSnapshot;
   /** hábito de Excelsior → ámbito o subámbito de SSS (lo asignas tú). */
   habitAreas: Record<string, string>;

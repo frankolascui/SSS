@@ -7,9 +7,9 @@ import { cloudStore, currentSession, readExcelsiorState, sb, signOut } from './s
 import { journalFor, newNote, upsertNote } from './lib/notes';
 import { EMPTY_PLAN, pendingReview } from './lib/plan';
 import { dayKey } from './lib/ids';
-import { Editor } from './ui/Editor';
 import { Goals } from './ui/Goals';
-import { TodayActions } from './ui/Today';
+import { Dashboard } from './ui/Dashboard';
+import { Icon } from './ui/Icon';
 import { Week } from './ui/Week';
 import { ReviewView } from './ui/Review';
 import { Base } from './ui/Base';
@@ -173,21 +173,23 @@ export function App() {
   return (
     <div className="app">
       <nav className="side">
-        <p className="brand">SSS</p>
-        {NAV.map((n) => <button type="button" key={n.id} className={`nav${view === n.id ? ' on' : ''}${n.id === 'revision' && reviewDue ? ' alert' : ''}`} onClick={() => go(n.id)}>{n.label}</button>)}
-        <span className="spacer" />
-        <p className={`status${status !== 'ok' && status !== 'saving' ? ' danger' : ''}`}>{status === 'ok' ? 'Guardado' : status === 'saving' ? 'Guardando…' : status}</p>
-        <p className="muted small">{store?.kind === 'cloud' ? email ?? 'Con cuenta' : 'Solo en este navegador'}</p>
+        {NAV.map((n, i) => (
+          <span key={n.id} style={{ display: 'contents' }}>
+            {(i === 5 || i === 8) && <span className="rail-sep" />}
+            <button type="button" data-label={n.label} aria-label={n.label} className={`nav${view === n.id ? ' on' : ''}${n.id === 'revision' && reviewDue ? ' alert' : ''}`} onClick={() => go(n.id)}><Icon name={n.id} /></button>
+          </span>
+        ))}
+        <span className="rail-sep" />
+        <span className={`dot${status === 'saving' ? ' saving' : status !== 'ok' ? ' error' : ''}`} title={status === 'ok' ? 'Guardado' : status === 'saving' ? 'Guardando…' : status} />
         {store?.kind === 'cloud'
-          ? <button type="button" className="ghost" onClick={async () => { await flush(); await signOut(); location.reload(); }}>Salir</button>
-          : <button type="button" className="ghost" onClick={() => { localStorage.removeItem(LOCAL_FLAG); location.reload(); }}>Entrar con cuenta</button>}
+          ? <button type="button" className="nav" data-label={`Salir (${email ?? 'cuenta'})`} aria-label="Salir" onClick={async () => { await flush(); await signOut(); location.reload(); }}><Icon name="salir" /></button>
+          : <button type="button" className="nav" data-label="Solo en este navegador · Entrar con cuenta" aria-label="Entrar con cuenta" onClick={() => { localStorage.removeItem(LOCAL_FLAG); location.reload(); }}><Icon name="entrar" /></button>}
       </nav>
       <main className="main">
+        {status !== 'ok' && status !== 'saving' && <p className="toast" onClick={() => setStatus('ok')}>{status}</p>}
         {view === 'hoy' ? (
-          <section className="split">
-            <aside className="list"><TodayActions plan={data.plan} today={dayKey(Date.now())} onChange={changePlan} go={(v) => go(v)} /></aside>
-            <div className="pane">{selected && <Editor key={selected.id} note={selected} areas={data.areas} onChange={changeNote} onDelete={deleteNote} />}</div>
-          </section>
+          <Dashboard plan={data.plan} areas={data.areas} today={dayKey(Date.now())} journal={selected}
+            onPlan={changePlan} onNote={changeNote} onDeleteNote={deleteNote} go={(v) => go(v)} />
         ) : view === 'base' ? (
           <Base plan={data.plan} areas={data.areas} onChange={changePlan}
             readCloud={store?.kind === 'cloud' && userId ? async () => {
