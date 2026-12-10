@@ -36,8 +36,8 @@ npm run build   # dist/ para Netlify
 1. **SQL Editor** → pegar y ejecutar `supabase/schema.sql` (crea `sss_notes`, `sss_tree` y `sss_plan`; no toca tablas de Excelsior). Se puede volver a ejecutar sin riesgo cuando se añaden tablas.
 2. El acceso es igual que en Excelsior (email + código), así que no hace falta tocar Authentication.
 
-### Netlify
-Nuevo sitio desde este repo. `netlify.toml` ya fija `npm run build` y la carpeta `dist`.
+### Vista previa: GitHub Pages
+Cada push a `main` pasa tests, compila y publica en https://frankolascui.github.io/SSS/ (`.github/workflows/pages.yml`). Netlify está en pausa (`ignore = "exit 0"` en `netlify.toml`) para no gastar créditos.
 
 ## Estructura
 - `src/types.ts` modelo de datos · `src/lib/` reglas puras con tests (notas, skill tree, Obsidian, Markdown)
