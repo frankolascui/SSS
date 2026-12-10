@@ -30,7 +30,73 @@ export interface Area {
   description?: string;
 }
 
+// ---------- De metas a acciones del día ----------
+
+export type GoalStatus = 'activa' | 'pausada' | 'cumplida' | 'descartada';
+
+/** Cómo se mide una meta: de un valor inicial a un objetivo, subiendo o bajando. */
+export interface Metric { unit: string; start: number; target: number }
+
+/** Una meta (normalmente a un año), colgada de un ámbito del skill tree. */
+export interface Goal {
+  id: string;
+  title: string;
+  areaId: string | null;
+  why: string;
+  deadline: string; // YYYY-MM-DD
+  metric?: Metric;
+  status: GoalStatus;
+  createdAt: number;
+}
+
+/** Progresión: un hito intermedio con fecha (trimestre, mes) entre la meta y las acciones. */
+export interface Step { id: string; goalId: string; title: string; due: string; done: boolean; order: number }
+
+/** Acción concreta del catálogo. `repeat`/`weekdays`/`date` son solo una sugerencia de cuándo hacerla:
+ *  lo que se hace un día lo decide el usuario al planificar (ver Pick). 0 = lunes … 6 = domingo. */
+export interface Action {
+  id: string;
+  goalId: string;
+  stepId: string | null;
+  title: string;
+  repeat: 'una' | 'semanal';
+  date?: string; // si es puntual
+  weekdays?: number[]; // si es recurrente
+  active: boolean;
+  createdAt: number;
+}
+
+/** Decisión del usuario: hacer esta acción ese día. */
+export interface Pick { actionId: string; day: string }
+
+/** Tracking de acciones: la acción se hizo ese día. */
+export interface ActionLog { actionId: string; day: string; at: number }
+
+/** Tracking de la métrica de una meta. */
+export interface Measure { id: string; goalId: string; day: string; value: number; note: string }
+
+/** Revisión semanal: una por semana (lunes), con un balance por meta. */
+export interface Review {
+  week: string; // lunes YYYY-MM-DD
+  worked: string;
+  failed: string;
+  adjust: string;
+  perGoal: Record<string, string>; // goalId → nota de la revisión
+  at: number;
+}
+
+export interface Plan {
+  goals: Goal[];
+  steps: Step[];
+  actions: Action[];
+  picks: Pick[];
+  logs: ActionLog[];
+  measures: Measure[];
+  reviews: Review[];
+}
+
 export interface Data {
   notes: Note[];
   areas: Area[];
+  plan: Plan;
 }

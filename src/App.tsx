@@ -1,22 +1,32 @@
 // SSS: segundo cerebro. Diario, notas, ideas y skill tree; datos en Supabase (cuenta de Excelsior) o en este navegador.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Area, Data, Note, NoteKind } from './types';
+import type { Area, Data, Note, NoteKind, Plan } from './types';
 import type { Store } from './store/types';
 import { localStore } from './store/local';
 import { cloudStore, currentSession, sb, signOut } from './store/cloud';
 import { journalFor, newNote, upsertNote } from './lib/notes';
+import { EMPTY_PLAN, pendingReview } from './lib/plan';
+import { dayKey } from './lib/ids';
+import { Editor } from './ui/Editor';
+import { Goals } from './ui/Goals';
+import { TodayActions } from './ui/Today';
+import { Week } from './ui/Week';
+import { ReviewView } from './ui/Review';
 import { NotesView } from './ui/NotesView';
 import { SkillTree } from './ui/SkillTree';
 import { ImportExport } from './ui/ImportExport';
 import { Login } from './ui/Login';
 
-type View = 'hoy' | 'diario' | 'notas' | 'ideas' | 'arbol' | 'datos';
+type View = 'hoy' | 'semana' | 'metas' | 'arbol' | 'revision' | 'diario' | 'notas' | 'ideas' | 'datos';
 const NAV: { id: View; label: string }[] = [
   { id: 'hoy', label: 'Hoy' },
+  { id: 'semana', label: 'Semana' },
+  { id: 'arbol', label: 'Skill tree' },
+  { id: 'metas', label: 'Metas' },
+  { id: 'revision', label: 'Revisión' },
   { id: 'diario', label: 'Diario' },
   { id: 'notas', label: 'Notas' },
   { id: 'ideas', label: 'Ideas' },
-  { id: 'arbol', label: 'Skill tree' },
   { id: 'datos', label: 'Importar / exportar' },
 ];
 const LOCAL_FLAG = 'sss:local';
@@ -26,7 +36,7 @@ export function App() {
   const [boot, setBoot] = useState<'loading' | 'login' | 'ready'>('loading');
   const [store, setStore] = useState<Store | null>(null);
   const [email, setEmail] = useState<string | null>(null);
-  const [data, setData] = useState<Data>({ notes: [], areas: [] });
+  const [data, setData] = useState<Data>({ notes: [], areas: [], plan: EMPTY_PLAN });
   const [view, setView] = useState<View>('hoy');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Note | null>(null); // nota nueva que aún no se ha guardado
@@ -76,10 +86,10 @@ export function App() {
   }, [store]);
 
   useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => { if (pending.current.size) { flush(); e.preventDefault(); } };
+    const warn = (e: BeforeUnloadEvent) => { if (pending.current.size || latestPlan.current) { flush(); if (latestPlan.current) store?.savePlan(latestPlan.current); e.preventDefault(); } };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [flush]);
+  }, [flush, store]);
 
   const changeNote = useCallback((n: Note) => {
     setData((d) => ({ ...d, notes: upsertNote(d.notes, n) }));
@@ -90,6 +100,21 @@ export function App() {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(flush, SAVE_DELAY);
   }, [flush]);
+
+  const planTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestPlan = useRef<Plan | null>(null);
+  const changePlan = useCallback((plan: Plan) => {
+    setData((d) => ({ ...d, plan }));
+    latestPlan.current = plan;
+    setStatus('saving');
+    if (planTimer.current) clearTimeout(planTimer.current);
+    planTimer.current = setTimeout(async () => {
+      const p = latestPlan.current;
+      if (!p || !store) return;
+      try { await store.savePlan(p); latestPlan.current = null; setStatus(pending.current.size ? 'saving' : 'ok'); }
+      catch (e) { setStatus(`No se pudo guardar el plan: ${(e as Error).message}`); }
+    }, 400);
+  }, [store]);
 
   const deleteNote = async (n: Note) => {
     if (!window.confirm(`¿Borrar «${n.title || 'Sin título'}»? No se puede deshacer.`)) return;
@@ -130,13 +155,14 @@ export function App() {
     setDraft(n);
     setSelectedId(n.id);
   };
+  const reviewDue = !!pendingReview(data.plan, dayKey(Date.now()));
   const titles: Partial<Record<View, string>> = { hoy: 'Diario', diario: 'Diario', notas: 'Notas', ideas: 'Ideas' };
 
   return (
     <div className="app">
       <nav className="side">
         <p className="brand">SSS</p>
-        {NAV.map((n) => <button type="button" key={n.id} className={`nav${view === n.id ? ' on' : ''}`} onClick={() => go(n.id)}>{n.label}</button>)}
+        {NAV.map((n) => <button type="button" key={n.id} className={`nav${view === n.id ? ' on' : ''}${n.id === 'revision' && reviewDue ? ' alert' : ''}`} onClick={() => go(n.id)}>{n.label}</button>)}
         <span className="spacer" />
         <p className={`status${status !== 'ok' && status !== 'saving' ? ' danger' : ''}`}>{status === 'ok' ? 'Guardado' : status === 'saving' ? 'Guardando…' : status}</p>
         <p className="muted small">{store?.kind === 'cloud' ? email ?? 'Con cuenta' : 'Solo en este navegador'}</p>
@@ -145,12 +171,23 @@ export function App() {
           : <button type="button" className="ghost" onClick={() => { localStorage.removeItem(LOCAL_FLAG); location.reload(); }}>Entrar con cuenta</button>}
       </nav>
       <main className="main">
-        {view === 'arbol' ? (
-          <SkillTree areas={data.areas} notes={data.notes} onChange={saveAreas} onOpenArea={(id) => { setView('notas'); setAreaFilter(id); setSelectedId(null); setDraft(null); }} />
+        {view === 'hoy' ? (
+          <section className="split">
+            <aside className="list"><TodayActions plan={data.plan} today={dayKey(Date.now())} onChange={changePlan} go={(v) => go(v)} /></aside>
+            <div className="pane">{selected && <Editor key={selected.id} note={selected} areas={data.areas} onChange={changeNote} onDelete={deleteNote} />}</div>
+          </section>
+        ) : view === 'semana' ? (
+          <Week plan={data.plan} onChange={changePlan} go={(v) => go(v)} />
+        ) : view === 'metas' ? (
+          <Goals plan={data.plan} areas={data.areas} onChange={changePlan} />
+        ) : view === 'revision' ? (
+          <ReviewView key={data.plan.reviews.length} plan={data.plan} areas={data.areas} onChange={changePlan} />
+        ) : view === 'arbol' ? (
+          <SkillTree areas={data.areas} notes={data.notes} plan={data.plan} onPlan={changePlan} onChange={saveAreas} onOpenArea={(id) => { setView('notas'); setAreaFilter(id); setSelectedId(null); setDraft(null); }} />
         ) : view === 'datos' ? (
           <ImportExport data={data}
             onImport={async (notes) => { await store!.saveNotes(notes); setData((d) => ({ ...d, notes: [...notes, ...d.notes] })); }}
-            onRestore={async (copy) => { await store!.saveNotes(copy.notes); await store!.saveAreas(copy.areas); setData(await store!.load()); }} />
+            onRestore={async (copy) => { await store!.saveNotes(copy.notes); await store!.saveAreas(copy.areas); if (copy.plan) await store!.savePlan({ ...EMPTY_PLAN, ...copy.plan }); setData(await store!.load()); }} />
         ) : (
           <NotesView title={areaFilter ? 'Notas del ámbito' : titles[view] ?? 'Notas'} kind={kind} areaId={areaFilter} notes={data.notes} areas={data.areas}
             selected={selected} onSelect={(n) => { setDraft(null); setSelectedId(n.id); }} onNew={createNew}

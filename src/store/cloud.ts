@@ -1,7 +1,8 @@
 // Modo cuenta: el mismo proyecto de Supabase que Excelsior (misma cuenta), con tablas propias de SSS.
 // Las tablas se crean una vez con supabase/schema.sql.
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
-import type { Area, Data, Note } from '../types';
+import type { Area, Data, Note, Plan } from '../types';
+import { EMPTY_PLAN } from '../lib/plan';
 import { DEFAULT_AREAS } from '../lib/areas';
 import type { Store } from './types';
 
@@ -41,15 +42,18 @@ export const signOut = () => sb().auth.signOut();
 
 const BATCH = 200;
 
+const missingTable = (e: { message: string; code?: string }) => e.code === '42P01' || e.code === 'PGRST205' || /relation .* does not exist|Could not find the table/i.test(e.message);
+
 function explain(error: { message: string; code?: string } | null): never | void {
   if (!error) return;
-  if (error.code === '42P01' || /relation .* does not exist|Could not find the table/i.test(error.message)) {
+  if (missingTable(error)) {
     throw new Error('Faltan las tablas de SSS en Supabase: ejecuta supabase/schema.sql en el SQL Editor.');
   }
   throw new Error(error.message);
 }
 
 export function cloudStore(userId: string): Store {
+  let planTable = true;
   return {
     kind: 'cloud',
     async load(): Promise<Data> {
@@ -62,7 +66,12 @@ export function cloudStore(userId: string): Store {
       }
       const { data: tree, error } = await sb().from('sss_tree').select('areas').eq('user_id', userId).maybeSingle();
       explain(error);
-      return { notes, areas: (tree?.areas as Area[] | undefined) ?? DEFAULT_AREAS };
+      // La tabla del plan llegó después: si aún no existe, el resto de la app sigue funcionando.
+      const { data: planRow, error: planError } = await sb().from('sss_plan').select('plan').eq('user_id', userId).maybeSingle();
+      if (planError && missingTable(planError)) planTable = false;
+      else explain(planError);
+      const plan = { ...EMPTY_PLAN, ...((planRow?.plan as Plan | undefined) ?? {}) };
+      return { notes, areas: (tree?.areas as Area[] | undefined) ?? DEFAULT_AREAS, plan };
     },
     async saveNotes(changed) {
       for (let i = 0; i < changed.length; i += BATCH) {
@@ -77,6 +86,11 @@ export function cloudStore(userId: string): Store {
     },
     async saveAreas(areas) {
       const { error } = await sb().from('sss_tree').upsert({ user_id: userId, areas, updated_at: new Date().toISOString() });
+      explain(error);
+    },
+    async savePlan(plan) {
+      if (!planTable) throw new Error('Falta la tabla sss_plan: ejecuta de nuevo supabase/schema.sql en Supabase.');
+      const { error } = await sb().from('sss_plan').upsert({ user_id: userId, plan, updated_at: new Date().toISOString() });
       explain(error);
     },
   };

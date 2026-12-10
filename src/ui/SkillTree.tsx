@@ -1,29 +1,39 @@
-// Skill tree: tus 6 ámbitos en orden de prioridad y los subámbitos que vayas creando.
-// Aquí no hay puntuaciones: solo la estructura y cuántas notas apuntan a cada nodo.
-import { useState } from 'react';
-import type { Area, Note } from '../types';
+// Skill tree: tus ámbitos por prioridad, sus subámbitos, y bajo cada uno las metas y todo lo que puedes hacer.
+// Aquí eliges qué va a hoy y a esta semana. No hay puntuaciones.
+import { createContext, useContext, useState } from 'react';
+import type { Area, Note, Plan } from '../types';
 import { addArea, childrenOf, moveArea, removeArea, renameArea } from '../lib/areas';
+import { dayKey } from '../lib/ids';
+import { mondayOf } from '../lib/plan';
+import { AreaCatalog } from './Catalog';
 
 interface Props {
   areas: Area[];
   notes: Note[];
+  plan: Plan;
   onChange: (areas: Area[]) => void;
+  onPlan: (p: Plan) => void;
   onOpenArea: (id: string) => void;
 }
 
-export function SkillTree({ areas, notes, onChange, onOpenArea }: Props) {
+const PlanCtx = createContext<{ plan: Plan; onPlan: (p: Plan) => void; today: string; monday: string } | null>(null);
+
+export function SkillTree({ areas, notes, plan, onChange, onPlan, onOpenArea }: Props) {
+  const today = dayKey(Date.now());
   const count = (id: string) => notes.filter((n) => n.areaIds.includes(id)).length;
   return (
     <section className="page">
       <header className="page-head">
         <h1>Skill tree</h1>
-        <p className="muted">Ámbitos de mayor a menor prioridad. Añade subámbitos, renómbralos u ordénalos con las flechas.</p>
+        <p className="muted">Todo lo que puedes hacer ahora, por ámbito y por prioridad. Pulsa «Hoy» o un día de esta semana para elegir qué haces.</p>
       </header>
+      <PlanCtx.Provider value={{ plan, onPlan, today, monday: mondayOf(today) }}>
       <ol className="tree">
         {childrenOf(areas, null).map((a, i) => (
           <Node key={a.id} area={a} areas={areas} depth={0} rank={i + 1} count={count} onChange={onChange} onOpenArea={onOpenArea} />
         ))}
       </ol>
+      </PlanCtx.Provider>
     </section>
   );
 }
@@ -36,6 +46,7 @@ function Node({ area, areas, depth, rank, count, onChange, onOpenArea }: NodePro
   const [name, setName] = useState(area.name);
   const kids = childrenOf(areas, area.id);
   const n = count(area.id);
+  const ctx = useContext(PlanCtx)!;
   return (
     <li className={`node depth-${Math.min(depth, 2)}`}>
       <div className="node-row">
@@ -57,6 +68,7 @@ function Node({ area, areas, depth, rank, count, onChange, onOpenArea }: NodePro
           if (window.confirm(`¿Borrar «${area.name}»${extra}? Las notas no se borran.`)) onChange(removeArea(areas, area.id));
         }}>×</button>
       </div>
+      <AreaCatalog plan={ctx.plan} areaId={area.id} today={ctx.today} monday={ctx.monday} onChange={ctx.onPlan} />
       {kids.length > 0 && (
         <ol className="tree">
           {kids.map((k, i) => <Node key={k.id} area={k} areas={areas} depth={depth + 1} rank={i + 1} count={count} onChange={onChange} onOpenArea={onOpenArea} />)}

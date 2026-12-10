@@ -1,5 +1,6 @@
 // Modo local: todo en IndexedDB de este navegador (aguanta un vault entero; localStorage se queda en ~5 MB).
-import type { Area, Data, Note } from '../types';
+import type { Area, Data, Note, Plan } from '../types';
+import { EMPTY_PLAN } from '../lib/plan';
 import { DEFAULT_AREAS } from '../lib/areas';
 import type { Store } from './types';
 
@@ -40,7 +41,8 @@ export function localStore(): Store {
     async load(): Promise<Data> {
       notes = (await get<Note[]>('notes')) ?? [];
       const areas = (await get<Area[]>('areas')) ?? DEFAULT_AREAS;
-      return { notes, areas };
+      const plan = { ...EMPTY_PLAN, ...((await get<Plan>('plan')) ?? {}) };
+      return { notes, areas, plan };
     },
     async saveNotes(changed) {
       const byId = new Map(notes.map((n) => [n.id, n]));
@@ -54,6 +56,9 @@ export function localStore(): Store {
     },
     async saveAreas(areas) {
       await put('areas', areas);
+    },
+    async savePlan(plan) {
+      await put('plan', plan);
     },
   };
 }

@@ -2,6 +2,15 @@
 
 Segundo cerebro personal: **diario**, **notas**, **ideas** y **skill tree**. Es la parte interna del sistema; lo externo (qué hacer ahora, organización, deep work) sigue en Excelsior.
 
+Lema: **de metas a acciones prácticas del día**. Una meta a un año se descompone en progresiones con fecha y en acciones que puedes hacer hoy; tú eliges qué haces cada día, se registra lo hecho y se revisa cada semana.
+
+## De metas a acciones
+- **Metas**: meta (normalmente a un año) colgada de un ámbito, con métrica opcional (valor inicial → objetivo) → **progresiones** (hitos con fecha) → **acciones** (con frecuencia sugerida). Barra de avance con la marca de dónde deberías ir según el tiempo transcurrido, cumplimiento de acciones de 7 días y gráfica de la métrica.
+- **Skill tree**: bajo cada ámbito, sus metas activas y todas sus acciones. «Hoy» o un día de la semana para elegir qué haces. SSS no elige por ti.
+- **Semana**: lo elegido para cada día. «Proponer según frecuencia» rellena con la frecuencia sugerida de cada acción, solo si aceptas.
+- **Hoy**: lo elegido para hoy (marcar hecho = tracking), lo que quedó sin hacer en días anteriores (pasar a hoy) y el diario del día.
+- **Revisión**: cada semana, por meta: hechas/elegidas, avance frente al ritmo y avisos calculados (sin acciones, nada elegido esta semana, progresiones vencidas, sin medir). Qué funcionó, qué no y qué ajustas. Si la de la semana pasada falta, Hoy y el menú lo avisan.
+
 ## Qué hay en este prototipo (v0)
 - **Hoy**: abre la entrada de diario del día. Solo se guarda cuando escribes algo.
 - **Diario, Notas, Ideas**: lista con búsqueda (sin tildes ni mayúsculas) y filtro por carpeta, y editor tipo documento (títulos, listas, tareas, citas, enlaces). Guarda solo.
@@ -20,7 +29,7 @@ npm run build   # dist/ para Netlify
 ```
 
 ### Una vez, en Supabase (proyecto de Excelsior)
-1. **SQL Editor** → pegar y ejecutar `supabase/schema.sql` (crea `sss_notes` y `sss_tree`; no toca tablas de Excelsior).
+1. **SQL Editor** → pegar y ejecutar `supabase/schema.sql` (crea `sss_notes`, `sss_tree` y `sss_plan`; no toca tablas de Excelsior). Se puede volver a ejecutar sin riesgo cuando se añaden tablas.
 2. El acceso es igual que en Excelsior (email + código), así que no hace falta tocar Authentication.
 
 ### Netlify
