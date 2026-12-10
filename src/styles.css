@@ -159,3 +159,17 @@ button.small { font-size: 12px; padding: 3px 8px; }
 .week-item { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; font-size: 13px; align-items: start; }
 .warn { color: var(--ink-2); margin: 0; padding-left: 18px; }
 @media (max-width: 860px) { .week { grid-template-columns: 1fr; } .catalog { margin-left: 8px; } }
+
+/* Base */
+.phase { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--ink-2); }
+.phase.estable { border-color: var(--accent); color: var(--accent); }
+.wk { font-variant-numeric: tabular-nums; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line); color: var(--ink-2); }
+.wk.ok { border-color: var(--accent); color: var(--ink); }
+.num { width: 64px; padding: 4px 6px; }
+.filebtn { position: relative; overflow: hidden; border: 1px solid var(--line-2); border-radius: var(--r); padding: 6px 12px; cursor: pointer; background: var(--panel); }
+.filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tbl th, .tbl td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); font-weight: 400; }
+.tbl th { color: var(--ink-3); font-size: 12px; }
+.tbl td.ok { color: var(--accent); }
+.tbl select { padding: 4px 6px; font-size: 13px; }

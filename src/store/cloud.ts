@@ -95,3 +95,10 @@ export function cloudStore(userId: string): Store {
     },
   };
 }
+
+/** Lee (solo lectura) la partida de Excelsior de la misma cuenta. SSS nunca escribe en ella. */
+export async function readExcelsiorState(userId: string): Promise<unknown | null> {
+  const { data, error } = await sb().from('saves').select('state').eq('user_id', userId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data?.state ?? null;
+}

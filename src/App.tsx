@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Area, Data, Note, NoteKind, Plan } from './types';
 import type { Store } from './store/types';
 import { localStore } from './store/local';
-import { cloudStore, currentSession, sb, signOut } from './store/cloud';
+import { cloudStore, currentSession, readExcelsiorState, sb, signOut } from './store/cloud';
 import { journalFor, newNote, upsertNote } from './lib/notes';
 import { EMPTY_PLAN, pendingReview } from './lib/plan';
 import { dayKey } from './lib/ids';
@@ -12,14 +12,17 @@ import { Goals } from './ui/Goals';
 import { TodayActions } from './ui/Today';
 import { Week } from './ui/Week';
 import { ReviewView } from './ui/Review';
+import { Base } from './ui/Base';
+import { snapshotFrom } from './lib/habits';
 import { NotesView } from './ui/NotesView';
 import { SkillTree } from './ui/SkillTree';
 import { ImportExport } from './ui/ImportExport';
 import { Login } from './ui/Login';
 
-type View = 'hoy' | 'semana' | 'metas' | 'arbol' | 'revision' | 'diario' | 'notas' | 'ideas' | 'datos';
+type View = 'hoy' | 'base' | 'semana' | 'metas' | 'arbol' | 'revision' | 'diario' | 'notas' | 'ideas' | 'datos';
 const NAV: { id: View; label: string }[] = [
   { id: 'hoy', label: 'Hoy' },
+  { id: 'base', label: 'Base' },
   { id: 'semana', label: 'Semana' },
   { id: 'arbol', label: 'Skill tree' },
   { id: 'metas', label: 'Metas' },
@@ -36,6 +39,7 @@ export function App() {
   const [boot, setBoot] = useState<'loading' | 'login' | 'ready'>('loading');
   const [store, setStore] = useState<Store | null>(null);
   const [email, setEmail] = useState<string | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
   const [data, setData] = useState<Data>({ notes: [], areas: [], plan: EMPTY_PLAN });
   const [view, setView] = useState<View>('hoy');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -45,9 +49,17 @@ export function App() {
   const pending = useRef(new Map<string, Note>());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const start = useCallback(async (s: Store) => {
+  const start = useCallback(async (s: Store, uid?: string) => {
     try {
-      setData(await s.load());
+      const loaded = await s.load();
+      // Con cuenta, los hábitos de Excelsior se releen al entrar (solo lectura). Si falla, se usa la última lectura.
+      if (uid) {
+        try {
+          const st = await readExcelsiorState(uid);
+          if (st) loaded.plan = { ...loaded.plan, excelsior: snapshotFrom(st, 'nube', Date.now()) };
+        } catch { /* sin Excelsior: seguimos */ }
+      }
+      setData(loaded);
       setStore(s);
       setBoot('ready');
     } catch (e) {
@@ -61,12 +73,12 @@ export function App() {
     let done = false;
     currentSession().then((session) => {
       if (done) return;
-      if (session) { setEmail(session.user.email ?? null); start(cloudStore(session.user.id)); }
+      if (session) { setEmail(session.user.email ?? null); setUserId(session.user.id); start(cloudStore(session.user.id), session.user.id); }
       else if (localStorage.getItem(LOCAL_FLAG)) start(localStore());
       else setBoot('login');
     }).catch(() => (localStorage.getItem(LOCAL_FLAG) ? start(localStore()) : setBoot('login')));
     const { data: sub } = sb().auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_IN' && session && !done) { done = true; setEmail(session.user.email ?? null); start(cloudStore(session.user.id)); }
+      if (event === 'SIGNED_IN' && session && !done) { done = true; setEmail(session.user.email ?? null); setUserId(session.user.id); start(cloudStore(session.user.id), session.user.id); }
     });
     return () => sub.subscription.unsubscribe();
   }, [start]);
@@ -176,6 +188,13 @@ export function App() {
             <aside className="list"><TodayActions plan={data.plan} today={dayKey(Date.now())} onChange={changePlan} go={(v) => go(v)} /></aside>
             <div className="pane">{selected && <Editor key={selected.id} note={selected} areas={data.areas} onChange={changeNote} onDelete={deleteNote} />}</div>
           </section>
+        ) : view === 'base' ? (
+          <Base plan={data.plan} areas={data.areas} onChange={changePlan}
+            readCloud={store?.kind === 'cloud' && userId ? async () => {
+              const st = await readExcelsiorState(userId);
+              if (!st) throw new Error('No hay partida de Excelsior en esta cuenta.');
+              changePlan({ ...data.plan, excelsior: snapshotFrom(st, 'nube', Date.now()) });
+            } : null} />
         ) : view === 'semana' ? (
           <Week plan={data.plan} onChange={changePlan} go={(v) => go(v)} />
         ) : view === 'metas' ? (

@@ -4,6 +4,10 @@ Segundo cerebro personal: **diario**, **notas**, **ideas** y **skill tree**. Es 
 
 Lema: **de metas a acciones prácticas del día**. Una meta a un año se descompone en progresiones con fecha y en acciones que puedes hacer hoy; tú eliges qué haces cada día, se registra lo hecho y se revisa cada semana.
 
+## Base primero, habilidades después
+- **Base**: los hábitos se marcan en Excelsior y SSS los lee: solo lectura, de la tabla `saves` de la misma cuenta al entrar, o de una copia JSON de Excelsior sin cuenta. Asignas cada hábito a un ámbito o subámbito. Por ámbito: cumplimiento semanal (marcas / objetivo), últimas N semanas y racha.
+- Cuando un ámbito cumple el criterio (por defecto 80 % durante 4 semanas seguidas, editable), SSS **propone** marcarlo estable; lo confirmas tú. Estable = toca mejorar habilidades con metas. Si la base cae, lo avisa.
+
 ## De metas a acciones
 - **Metas**: meta (normalmente a un año) colgada de un ámbito, con métrica opcional (valor inicial → objetivo) → **progresiones** (hitos con fecha) → **acciones** (con frecuencia sugerida). Barra de avance con la marca de dónde deberías ir según el tiempo transcurrido, cumplimiento de acciones de 7 días y gráfica de la métrica.
 - **Skill tree**: bajo cada ámbito, sus metas activas y todas sus acciones. «Hoy» o un día de la semana para elegir qué haces. SSS no elige por ti.

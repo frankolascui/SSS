@@ -2,7 +2,7 @@
 import type { Action, ActionLog, Goal, Measure, Pick, Plan, Review, Step } from '../types';
 import { dayKey, uid } from './ids';
 
-export const EMPTY_PLAN: Plan = { goals: [], steps: [], actions: [], picks: [], logs: [], measures: [], reviews: [] };
+export const EMPTY_PLAN: Plan = { goals: [], steps: [], actions: [], picks: [], logs: [], measures: [], reviews: [], habitAreas: {}, phases: {}, stability: { rate: 0.8, weeks: 4 } };
 export const WEEKDAYS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 
 const noon = (day: string) => new Date(`${day}T12:00:00`).getTime();

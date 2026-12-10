@@ -85,6 +85,16 @@ export interface Review {
   at: number;
 }
 
+// ---------- Base: hábitos de Excelsior por ámbito ----------
+
+/** Lo que SSS lee de Excelsior (solo lectura): sus hábitos y cuándo se marcaron. */
+export interface ExcelsiorHabit { id: string; name: string; frequency: 'daily' | 'weekly'; perWeek?: number; perDay?: number; createdAt: number }
+export interface ExcelsiorSnapshot { habits: ExcelsiorHabit[]; completions: { habitId: string; day: string }[]; readAt: number; source: 'nube' | 'archivo' }
+
+/** Fase de un ámbito: primero se estabiliza con hábitos (base); cuando tú lo confirmas, pasa a estable y toca mejorar. */
+export type Phase = 'base' | 'estable';
+export interface Stability { rate: number; weeks: number }
+
 export interface Plan {
   goals: Goal[];
   steps: Step[];
@@ -93,6 +103,13 @@ export interface Plan {
   logs: ActionLog[];
   measures: Measure[];
   reviews: Review[];
+  excelsior?: ExcelsiorSnapshot;
+  /** hábito de Excelsior → ámbito o subámbito de SSS (lo asignas tú). */
+  habitAreas: Record<string, string>;
+  /** Fase confirmada por ti, por ámbito. Sin entrada = base. */
+  phases: Record<string, { phase: Phase; since: string }>;
+  /** Criterio para proponer «estable»: cumplimiento mínimo durante N semanas seguidas. */
+  stability: Stability;
 }
 
 export interface Data {

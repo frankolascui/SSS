@@ -58,6 +58,7 @@ function Node({ area, areas, depth, rank, count, onChange, onOpenArea }: NodePro
         ) : (
           <button type="button" className="node-name" onClick={() => onOpenArea(area.id)} title="Ver sus notas">{area.name}</button>
         )}
+        {depth === 0 && <span className={`phase ${ctx.plan.phases[area.id]?.phase ?? 'base'}`}>{ctx.plan.phases[area.id]?.phase === 'estable' ? 'Estable' : 'Base'}</span>}
         <span className="muted small">{n === 1 ? '1 nota' : `${n} notas`}</span>
         <span className="spacer" />
         <button type="button" className="icon" title="Subir prioridad" onClick={() => onChange(moveArea(areas, area.id, -1))}>↑</button>
