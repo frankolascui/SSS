@@ -180,7 +180,7 @@ export function warnings(p: Plan, g: Goal, today: string): string[] {
   const prog = metricProgress(p, g), exp = expectedProgress(g, today);
   if (g.metric && prog === null) out.push('Tiene métrica pero ningún registro.');
   if (prog !== null && prog < exp - 0.1) out.push(`Va por debajo del ritmo: ${Math.round(prog * 100)} % hecho frente a ${Math.round(exp * 100)} % del tiempo.`);
-  const late = stepsOf(p, g.id).filter((s) => !s.done && s.due < today);
+  const late = stepsOf(p, g.id).filter((s) => !s.done && s.due && s.due < today);
   if (late.length) out.push(`${late.length === 1 ? 'Una progresión vencida' : `${late.length} progresiones vencidas`}: ${late.map((s) => s.title).join(', ')}.`);
   const ms = measuresOf(p, g.id);
   if (g.metric && ms.length && daysBetween(ms[ms.length - 1].day, today) > 14) out.push('Más de 14 días sin medir.');

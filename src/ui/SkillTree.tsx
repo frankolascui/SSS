@@ -6,6 +6,7 @@ import { addArea, childrenOf, moveArea, removeArea, renameArea } from '../lib/ar
 import { dayKey } from '../lib/ids';
 import { mondayOf } from '../lib/plan';
 import { AreaCatalog } from './Catalog';
+import { Paths } from './Paths';
 
 interface Props {
   areas: Area[];
@@ -21,12 +22,20 @@ const PlanCtx = createContext<{ plan: Plan; onPlan: (p: Plan) => void; today: st
 export function SkillTree({ areas, notes, plan, onChange, onPlan, onOpenArea }: Props) {
   const today = dayKey(Date.now());
   const count = (id: string) => notes.filter((n) => n.areaIds.includes(id)).length;
+  const [tab, setTab] = useState<'caminos' | 'ambitos'>('caminos');
   return (
     <section className="page">
       <header className="page-head">
         <h1>Skill tree</h1>
-        <p className="muted">Todo lo que puedes hacer ahora, por ámbito y por prioridad. Pulsa «Hoy» o un día de esta semana para elegir qué haces.</p>
+        <p className="muted">{tab === 'caminos'
+          ? 'Caminos paso a paso: cada habilidad se abre nivel a nivel, como en Duolingo.'
+          : 'Todo lo que puedes hacer ahora, por ámbito y por prioridad. Pulsa «Hoy» o un día de esta semana para elegir qué haces.'}</p>
+        <div className="chips">
+          <button type="button" className={`chip${tab === 'caminos' ? ' on' : ''}`} onClick={() => setTab('caminos')}>Caminos</button>
+          <button type="button" className={`chip${tab === 'ambitos' ? ' on' : ''}`} onClick={() => setTab('ambitos')}>Ámbitos</button>
+        </div>
       </header>
+      {tab === 'caminos' ? <Paths areas={areas} plan={plan} onPlan={onPlan} /> : (
       <PlanCtx.Provider value={{ plan, onPlan, today, monday: mondayOf(today) }}>
       <ol className="tree">
         {childrenOf(areas, null).map((a, i) => (
@@ -34,6 +43,7 @@ export function SkillTree({ areas, notes, plan, onChange, onPlan, onOpenArea }: 
         ))}
       </ol>
       </PlanCtx.Provider>
+      )}
     </section>
   );
 }

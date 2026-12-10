@@ -11,7 +11,7 @@ import {
 interface Props { plan: Plan; areas: Area[]; onChange: (p: Plan) => void }
 
 const pct = (x: number | null) => (x === null ? '—' : `${Math.round(x * 100)} %`);
-const fmtDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+const fmtDay = (d: string) => !d ? 'sin fecha' : new Date(`${d}T12:00:00`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export function Goals({ plan, areas, onChange }: Props) {
   const today = dayKey(Date.now());
@@ -131,7 +131,7 @@ function GoalDetail({ goal: g, plan, today, onChange }: { goal: Goal; plan: Plan
           <li key={s.id} className="line">
             <input type="checkbox" checked={s.done} onChange={() => onChange(updateStep(plan, s.id, { done: !s.done }))} />
             <span className={s.done ? 'done' : ''}>{s.title}</span>
-            <span className={`muted small${!s.done && s.due < today ? ' danger' : ''}`}>{fmtDay(s.due)}</span>
+            <span className={`muted small${!s.done && s.due && s.due < today ? ' danger' : ''}`}>{fmtDay(s.due)}</span>
             <span className="spacer" />
             <button type="button" className="icon danger" title="Borrar" onClick={() => onChange(removeStep(plan, s.id))}>×</button>
           </li>

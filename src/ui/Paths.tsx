@@ -1,0 +1,206 @@
+// Caminos estilo Duolingo dentro del skill tree. Cada camino es una habilidad partida en pasos;
+// solo se abre el siguiente cuando superas el actual. La IA (opcional) solo propone los pasos.
+import { useState } from 'react';
+import type { Area, Plan } from '../types';
+import { areaPath, flatten } from '../lib/areas';
+import { dayKey } from '../lib/ids';
+import { addDays } from '../lib/plan';
+import {
+  completeStep, createPath, generatePath, loadAi, parseLines, parsePath, pathPrompt, pathProgress, pathState,
+  practiceOn, practicedOn, saveAi, undoStep, type PathDraft, type PathStepDraft,
+} from '../lib/paths';
+
+interface Props { areas: Area[]; plan: Plan; onPlan: (p: Plan) => void }
+
+export function Paths({ areas, plan, onPlan }: Props) {
+  const [open, setOpen] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const paths = plan.goals.filter((g) => g.path && g.status !== 'descartada');
+  const order = new Map(flatten(areas).map((a, i) => [a.id, i]));
+  paths.sort((a, b) => (order.get(a.areaId ?? '') ?? 999) - (order.get(b.areaId ?? '') ?? 999) || a.createdAt - b.createdAt);
+  const current = paths.find((g) => g.id === open);
+
+  if (current) return <PathMap plan={plan} goalId={current.id} areas={areas} onPlan={onPlan} onBack={() => setOpen(null)} />;
+
+  return (
+    <div className="paths">
+      {creating
+        ? <NewPath areas={areas} onCancel={() => setCreating(false)} onCreate={(d) => {
+            const { plan: p, goal } = createPath(plan, d, Date.now());
+            onPlan(p); setCreating(false); setOpen(goal.id);
+          }} />
+        : <button type="button" className="primary" onClick={() => setCreating(true)}>+ Nuevo camino</button>}
+      {paths.length === 0 && !creating && <p className="muted">Aún no tienes caminos. Crea uno: por ejemplo «Backflip», y la app te lo parte en pasos (salto → tuck jump → … → backflip).</p>}
+      <div className="path-cards">
+        {paths.map((g) => {
+          const pr = pathProgress(plan, g.id);
+          const pct = pr.total ? pr.done / pr.total : 0;
+          return (
+            <button type="button" key={g.id} className="card path-card" onClick={() => setOpen(g.id)}>
+              <span className="label">{g.areaId ? areaPath(areas, g.areaId) : 'Sin ámbito'}</span>
+              <strong className="path-title">{g.title}</strong>
+              <div className="bar"><div className="fill" style={{ width: `${pct * 100}%` }} /></div>
+              <span className="muted small">{pr.done}/{pr.total} pasos · {pr.current ? `Ahora: ${pr.current.title}` : '¡Completado!'}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function PathMap({ plan, goalId, areas, onPlan, onBack }: { plan: Plan; goalId: string; areas: Area[]; onPlan: (p: Plan) => void; onBack: () => void }) {
+  const goal = plan.goals.find((g) => g.id === goalId)!;
+  const states = pathState(plan, goalId);
+  const pr = pathProgress(plan, goalId);
+  const [sel, setSel] = useState<string | null>(pr.current?.id ?? null);
+  const today = dayKey(Date.now());
+  const chosen = states.find((x) => x.step.id === sel);
+  // Zigzag tipo Duolingo: desplazamiento horizontal suave por posición.
+  const offsets = [0, 60, 90, 60, 0, -60, -90, -60];
+
+  return (
+    <div className="path-view">
+      <div className="row">
+        <button type="button" className="ghost" onClick={onBack}>← Caminos</button>
+        <span className="spacer" />
+        <button type="button" className="ghost small danger" onClick={() => {
+          if (window.confirm(`¿Borrar el camino «${goal.title}» y su progreso?`)) {
+            onPlan({ ...plan, goals: plan.goals.filter((g) => g.id !== goalId), steps: plan.steps.filter((s) => s.goalId !== goalId),
+              actions: plan.actions.filter((a) => a.goalId !== goalId), picks: plan.picks.filter((k) => plan.actions.find((a) => a.id === k.actionId)?.goalId !== goalId) });
+            onBack();
+          }
+        }}>Borrar camino</button>
+      </div>
+      <header className="path-head">
+        <span className="label">{goal.areaId ? areaPath(areas, goal.areaId) : 'Sin ámbito'}</span>
+        <h1>{goal.title}</h1>
+        <span className="muted">{pr.done}/{pr.total} pasos{goal.status === 'cumplida' ? ' · Completado' : ''}</span>
+      </header>
+      <div className="path-body">
+        <ol className="path-map">
+          {states.map(({ step, state }, i) => (
+            <li key={step.id} style={{ transform: `translateX(${offsets[i % offsets.length]}px)` }}>
+              <button type="button" className={`path-node ${state}${sel === step.id ? ' sel' : ''}${i === states.length - 1 ? ' final' : ''}`}
+                onClick={() => setSel(step.id)} title={step.title} aria-label={`${i + 1}. ${step.title} (${state})`}>
+                {state === 'hecho' ? '✓' : state === 'bloqueado' ? '🔒' : i === states.length - 1 ? '★' : i + 1}
+              </button>
+              <span className={`path-node-label ${state}`}>{step.title}</span>
+            </li>
+          ))}
+        </ol>
+        {chosen && (
+          <aside className="card path-step">
+            <span className="label">Paso {chosen.step.order + 1} de {states.length} · {chosen.state === 'hecho' ? 'Superado' : chosen.state === 'actual' ? 'Ahora' : 'Bloqueado'}</span>
+            <h2 className="path-step-title">{chosen.step.title}</h2>
+            {chosen.step.detail && <p>{chosen.step.detail}</p>}
+            {chosen.step.check && <p><span className="muted">Lo superas cuando: </span>{chosen.step.check}</p>}
+            {chosen.step.drill && <p><span className="muted">Práctica: </span>{chosen.step.drill}</p>}
+            {chosen.state === 'actual' && (
+              <div className="row wrap">
+                <button type="button" className="teal" disabled={practicedOn(plan, chosen.step.id, today)} onClick={() => onPlan(practiceOn(plan, chosen.step.id, today, Date.now()))}>
+                  {practicedOn(plan, chosen.step.id, today) ? 'En Hoy ✓' : 'Practicar hoy'}
+                </button>
+                <button type="button" className="ghost" disabled={practicedOn(plan, chosen.step.id, addDays(today, 1))} onClick={() => onPlan(practiceOn(plan, chosen.step.id, addDays(today, 1), Date.now()))}>Mañana</button>
+                <span className="spacer" />
+                <button type="button" className="primary" onClick={() => {
+                  const p = completeStep(plan, chosen.step.id, Date.now());
+                  onPlan(p);
+                  setSel(pathProgress(p, goalId).current?.id ?? chosen.step.id);
+                }}>Lo he superado</button>
+              </div>
+            )}
+            {chosen.state === 'bloqueado' && <p className="muted small">Se abre cuando superes «{pr.current?.title}».</p>}
+            {chosen.state === 'hecho' && <button type="button" className="ghost small" onClick={() => onPlan(undoStep(plan, chosen.step.id))}>Deshacer (vuelve a bloquear lo siguiente)</button>}
+          </aside>
+        )}
+      </div>
+    </div>
+  );
+}
+
+type Mode = 'ia' | 'pegar' | 'mano';
+
+function NewPath({ areas, onCreate, onCancel }: { areas: Area[]; onCancel: () => void; onCreate: (d: { title: string; areaId: string | null; why: string; deadline: string; steps: PathStepDraft[] }) => void }) {
+  const [skill, setSkill] = useState('');
+  const [level, setLevel] = useState('');
+  const [areaId, setAreaId] = useState(areas.find((a) => a.id === 'fisica')?.id ?? '');
+  const [mode, setMode] = useState<Mode>(loadAi().key ? 'ia' : 'pegar');
+  const [ai, setAi] = useState(loadAi());
+  const [pasted, setPasted] = useState('');
+  const [lines, setLines] = useState('');
+  const [draft, setDraft] = useState<PathDraft | null>(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const prompt = pathPrompt(skill || '…', level);
+
+  const preview = (fn: () => PathDraft) => { setErr(''); try { setDraft(fn()); } catch (e) { setDraft(null); setErr((e as Error).message); } };
+
+  return (
+    <div className="card new-path">
+      <span className="label">Nuevo camino</span>
+      <div className="row wrap">
+        <label className="field grow"><span>Habilidad</span><input autoFocus value={skill} placeholder="Backflip" onChange={(e) => setSkill(e.target.value)} /></label>
+        <label className="field"><span>Ámbito</span>
+          <select value={areaId} onChange={(e) => setAreaId(e.target.value)}>
+            <option value="">Sin ámbito</option>
+            {flatten(areas).map((a) => <option key={a.id} value={a.id}>{areaPath(areas, a.id)}</option>)}
+          </select>
+        </label>
+      </div>
+      <label className="field"><span>Tu nivel ahora (opcional)</span><input value={level} placeholder="Hago 10 sentadillas con salto, nunca he hecho acrobacias" onChange={(e) => setLevel(e.target.value)} /></label>
+
+      <div className="chips">
+        <button type="button" className={`chip${mode === 'ia' ? ' on' : ''}`} onClick={() => setMode('ia')}>Generar con IA</button>
+        <button type="button" className={`chip${mode === 'pegar' ? ' on' : ''}`} onClick={() => setMode('pegar')}>Pegar de tu chat de IA</button>
+        <button type="button" className={`chip${mode === 'mano' ? ' on' : ''}`} onClick={() => setMode('mano')}>A mano</button>
+      </div>
+
+      {mode === 'ia' && (
+        <div className="grid-gap">
+          <p className="muted small">Usa tu clave de Gemini (aistudio.google.com). Se guarda solo en este navegador. Solo se envía la habilidad y tu nivel, nada de tus notas.</p>
+          <div className="row wrap">
+            <label className="field grow"><span>Clave API</span><input type="password" value={ai.key} placeholder="AIza…" onChange={(e) => setAi({ ...ai, key: e.target.value.trim() })} onBlur={() => saveAi(ai)} /></label>
+            <label className="field"><span>Modelo</span><input value={ai.model} onChange={(e) => setAi({ ...ai, model: e.target.value.trim() })} onBlur={() => saveAi(ai)} /></label>
+          </div>
+          <button type="button" className="teal" disabled={!skill.trim() || !ai.key || busy} onClick={async () => {
+            saveAi(ai); setBusy(true); setErr('');
+            try { setDraft(await generatePath(ai, pathPrompt(skill, level))); } catch (e) { setDraft(null); setErr((e as Error).message); } finally { setBusy(false); }
+          }}>{busy ? 'Generando…' : 'Generar camino'}</button>
+        </div>
+      )}
+      {mode === 'pegar' && (
+        <div className="grid-gap">
+          <p className="muted small">Sin clave: copia este texto en ChatGPT, Claude o Gemini y pega aquí su respuesta.</p>
+          <pre className="prompt-box">{prompt}</pre>
+          <button type="button" className="ghost" disabled={!skill.trim()} onClick={() => { navigator.clipboard?.writeText(prompt).then(() => setCopied(true), () => setCopied(false)); }}>{copied ? 'Copiado ✓' : 'Copiar texto'}</button>
+          <textarea value={pasted} placeholder='{"skill":"Backflip","steps":[…]}' onChange={(e) => { setPasted(e.target.value); if (e.target.value.trim()) preview(() => parsePath(e.target.value)); else { setDraft(null); setErr(''); } }} />
+        </div>
+      )}
+      {mode === 'mano' && (
+        <div className="grid-gap">
+          <p className="muted small">Un paso por línea, del más fácil al objetivo. «Título: detalle» también vale.</p>
+          <textarea value={lines} rows={6} placeholder={'Salto vertical\nTuck jump: rodillas al pecho\nRollo atrás\nBackflip con ayuda\nBackflip'}
+            onChange={(e) => { setLines(e.target.value); const s = parseLines(e.target.value); setErr(''); setDraft(s.length ? { skill, steps: s } : null); }} />
+        </div>
+      )}
+
+      {err && <p className="danger small">{err}</p>}
+      {draft && (
+        <div className="grid-gap">
+          <span className="label">Vista previa · {draft.steps.length} pasos</span>
+          <ol className="draft-steps">{draft.steps.map((s, i) => <li key={i}><strong>{s.title}</strong>{s.check && <span className="muted small"> · {s.check}</span>}</li>)}</ol>
+        </div>
+      )}
+      <div className="row">
+        <button type="button" className="ghost" onClick={onCancel}>Cancelar</button>
+        <span className="spacer" />
+        <button type="button" className="primary" disabled={!skill.trim() || !draft || draft.steps.length < 2}
+          onClick={() => draft && onCreate({ title: skill.trim(), areaId: areaId || null, why: '', deadline: addDays(dayKey(Date.now()), 90), steps: draft.steps })}>
+          Crear camino
+        </button>
+      </div>
+    </div>
+  );
+}

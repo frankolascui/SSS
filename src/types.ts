@@ -47,10 +47,18 @@ export interface Goal {
   metric?: Metric;
   status: GoalStatus;
   createdAt: number;
+  /** Camino estilo Duolingo: sus progresiones se desbloquean una a una. */
+  path?: boolean;
 }
 
 /** Progresión: un hito intermedio con fecha (trimestre, mes) entre la meta y las acciones. */
-export interface Step { id: string; goalId: string; title: string; due: string; done: boolean; order: number }
+export interface Step {
+  id: string; goalId: string; title: string;
+  /** YYYY-MM-DD, o '' en los pasos de un camino (van en orden, sin fecha). */
+  due: string; done: boolean; order: number;
+  /** Solo en caminos: qué es, cómo sabes que lo has superado y qué practicar. */
+  detail?: string; check?: string; drill?: string; doneAt?: number;
+}
 
 /** Acción concreta del catálogo. `repeat`/`weekdays`/`date` son solo una sugerencia de cuándo hacerla:
  *  lo que se hace un día lo decide el usuario al planificar (ver Pick). 0 = lunes … 6 = domingo. */
