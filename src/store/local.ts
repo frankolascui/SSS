@@ -49,6 +49,7 @@ export function localStore(): Store {
       for (const n of changed) byId.set(n.id, n);
       notes = [...byId.values()];
       await put('notes', notes);
+      return [];
     },
     async deleteNote(id) {
       notes = notes.filter((n) => n.id !== id);
