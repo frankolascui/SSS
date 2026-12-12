@@ -6,6 +6,7 @@ import { localStore } from './store/local';
 import { cloudStore, currentSession, readExcelsiorState, sb, signOut } from './store/cloud';
 import { journalFor, newNote, upsertNote } from './lib/notes';
 import { EMPTY_PLAN, pendingReview } from './lib/plan';
+import { conflictCopy, PlanConflict } from './lib/sync';
 import { dayKey } from './lib/ids';
 import { Goals } from './ui/Goals';
 import { Dashboard } from './ui/Dashboard';
@@ -85,11 +86,27 @@ export function App() {
 
   const flush = useCallback(async () => {
     if (!store || !pending.current.size) return;
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
     const batch = [...pending.current.values()];
     pending.current.clear();
     setStatus('saving');
     try {
-      await store.saveNotes(batch);
+      const newer = await store.saveNotes(batch);
+      if (newer.length) {
+        // En la nube había una versión más nueva: manda esa y la tuya se conserva como copia aparte.
+        const now = Date.now();
+        const copies = newer.flatMap((theirs) => {
+          const mine = batch.find((n) => n.id === theirs.id);
+          const c = mine ? conflictCopy(mine, theirs, now) : null;
+          return c ? [c] : [];
+        });
+        setData((d) => ({ ...d, notes: [...copies, ...newer].reduce(upsertNote, d.notes) }));
+        if (copies.length) await store.saveNotes(copies);
+        setStatus(copies.length
+          ? `${copies.length === 1 ? 'Una nota cambió' : `${copies.length} notas cambiaron`} en otro dispositivo. Se cargó la versión más nueva y la tuya quedó como «copia en conflicto».`
+          : 'ok');
+        return;
+      }
       setStatus(pending.current.size ? 'saving' : 'ok');
     } catch (e) {
       for (const n of batch) if (!pending.current.has(n.id)) pending.current.set(n.id, n);
@@ -97,11 +114,50 @@ export function App() {
     }
   }, [store]);
 
+  const planTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestPlan = useRef<Plan | null>(null);
+  const savePlanNow = useCallback(async () => {
+    if (planTimer.current) { clearTimeout(planTimer.current); planTimer.current = null; }
+    const p = latestPlan.current;
+    if (!p || !store) return;
+    try {
+      await store.savePlan(p);
+      if (latestPlan.current === p) latestPlan.current = null;
+      setStatus(pending.current.size ? 'saving' : 'ok');
+    } catch (e) {
+      if (e instanceof PlanConflict) {
+        // Otra pestaña o dispositivo guardó antes: se carga su plan (conservando la lectura de Excelsior de esta sesión).
+        latestPlan.current = null;
+        setData((d) => ({ ...d, plan: { ...e.plan, excelsior: d.plan.excelsior ?? e.plan.excelsior } }));
+        setStatus('El plan cambió en otro dispositivo. Se cargó la versión más nueva: repite tu último cambio.');
+      } else setStatus(`No se pudo guardar el plan: ${(e as Error).message}`);
+    }
+  }, [store]);
+
+  // Guardar al ocultar la pestaña (cambiar de app en el móvil, cerrar, bloquear): es el último momento seguro.
+  // Al volver, se mira si otro dispositivo cambió el plan mientras tanto.
   useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => { if (pending.current.size || latestPlan.current) { flush(); if (latestPlan.current) store?.savePlan(latestPlan.current); e.preventDefault(); } };
+    const onVisibility = async () => {
+      if (document.visibilityState === 'hidden') { flush(); savePlanNow(); return; }
+      if (!store?.refreshPlan || latestPlan.current) return;
+      const fresh = await store.refreshPlan().catch(() => null);
+      if (fresh && !latestPlan.current) setData((d) => ({ ...d, plan: { ...fresh, excelsior: d.plan.excelsior ?? fresh.excelsior } }));
+    };
+    const onPageHide = () => { flush(); savePlanNow(); };
+    const warn = (e: BeforeUnloadEvent) => {
+      if (!pending.current.size && !latestPlan.current) return;
+      flush(); savePlanNow();
+      e.preventDefault();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
     window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [flush, store]);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('beforeunload', warn);
+    };
+  }, [flush, savePlanNow, store]);
 
   const changeNote = useCallback((n: Note) => {
     setData((d) => ({ ...d, notes: upsertNote(d.notes, n) }));
@@ -113,20 +169,13 @@ export function App() {
     timer.current = setTimeout(flush, SAVE_DELAY);
   }, [flush]);
 
-  const planTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const latestPlan = useRef<Plan | null>(null);
   const changePlan = useCallback((plan: Plan) => {
     setData((d) => ({ ...d, plan }));
     latestPlan.current = plan;
     setStatus('saving');
     if (planTimer.current) clearTimeout(planTimer.current);
-    planTimer.current = setTimeout(async () => {
-      const p = latestPlan.current;
-      if (!p || !store) return;
-      try { await store.savePlan(p); latestPlan.current = null; setStatus(pending.current.size ? 'saving' : 'ok'); }
-      catch (e) { setStatus(`No se pudo guardar el plan: ${(e as Error).message}`); }
-    }, 400);
-  }, [store]);
+    planTimer.current = setTimeout(savePlanNow, 400);
+  }, [savePlanNow]);
 
   const deleteNote = async (n: Note) => {
     if (!window.confirm(`¿Borrar «${n.title || 'Sin título'}»? No se puede deshacer.`)) return;

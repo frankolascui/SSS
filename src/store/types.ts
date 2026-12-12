@@ -4,8 +4,12 @@ import type { Area, Data, Note, Plan } from '../types';
 export interface Store {
   kind: 'local' | 'cloud';
   load(): Promise<Data>;
-  saveNotes(notes: Note[]): Promise<void>;
+  /** Guarda las notas. Devuelve las que en la nube ya eran más nuevas (no se guardaron): la app las carga y conserva tu versión como copia. */
+  saveNotes(notes: Note[]): Promise<Note[]>;
   deleteNote(id: string): Promise<void>;
   saveAreas(areas: Area[]): Promise<void>;
+  /** Lanza PlanConflict (lib/sync) si otra pestaña o dispositivo guardó antes. */
   savePlan(plan: Plan): Promise<void>;
+  /** El plan de la nube si es más nuevo que el último que cargaste o guardaste; si no, null. */
+  refreshPlan?(): Promise<Plan | null>;
 }

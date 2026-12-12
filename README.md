@@ -33,7 +33,7 @@ npm run build   # dist/ para Netlify
 ```
 
 ### Una vez, en Supabase (proyecto de Excelsior)
-1. **SQL Editor** → pegar y ejecutar `supabase/schema.sql` (crea `sss_notes`, `sss_tree` y `sss_plan`; no toca tablas de Excelsior). Se puede volver a ejecutar sin riesgo cuando se añaden tablas.
+1. **SQL Editor** → pegar y ejecutar `supabase/schema.sql` (crea `sss_notes`, `sss_tree`, `sss_plan`, `sss_today` y las funciones de guardado seguro `sss_save_plan` y `sss_save_notes`; no toca tablas de Excelsior). Se puede volver a ejecutar sin riesgo cuando se añaden tablas. Sin el SQL del 2026-12-12 la app guarda como antes, sin protección contra pisarse entre dispositivos.
 2. El acceso es igual que en Excelsior (email + código), así que no hace falta tocar Authentication.
 
 ### Vista previa: GitHub Pages
